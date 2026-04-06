@@ -44,6 +44,9 @@ Installer shortcut (macOS):
 ./install.sh --use-homebrew-tap
 ```
 
+If you use the release-triggered tap workflow, define repo secret
+`HOMEBREW_TAP_TOKEN` with write access to `gautampachnanda101/homebrew-tap`.
+
 ## Common Modes
 
 ```sh

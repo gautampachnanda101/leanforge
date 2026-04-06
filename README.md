@@ -69,6 +69,9 @@ Installer shortcut (macOS):
 ./install.sh --use-homebrew-tap
 ```
 
+For automated formula publishing via GitHub Actions, set repository secret
+`HOMEBREW_TAP_TOKEN` with push access to `gautampachnanda101/homebrew-tap`.
+
 Upgrade path:
 
 ```sh
