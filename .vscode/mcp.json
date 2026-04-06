@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "leanforge": {
+      "command": "uv",
+      "args": [
+        "run",
+        "python",
+        "-m",
+        "mcp_server.server"
+      ],
+      "cwd": "${workspaceFolder}"
+    }
+  }
+}
