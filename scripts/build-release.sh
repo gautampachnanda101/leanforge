@@ -4,13 +4,21 @@ set -euo pipefail
 # Build release tarballs for macOS/Linux amd64/arm64.
 # Usage:
 #   ./scripts/build-release.sh 0.1.0
+#   ./scripts/build-release.sh v0.1.0
 #   ./scripts/build-release.sh 0.1.0 /tmp/dist
 
-VERSION="${1:-}"
+RAW_VERSION="${1:-}"
 OUT_DIR="${2:-dist}"
 
-if [[ -z "$VERSION" ]]; then
+if [[ -z "$RAW_VERSION" ]]; then
   echo "Usage: $0 <version> [output-dir]" >&2
+  exit 2
+fi
+
+VERSION="${RAW_VERSION#v}"
+SEMVER_REGEX='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+if ! [[ "$VERSION" =~ $SEMVER_REGEX ]]; then
+  echo "Invalid version '$RAW_VERSION'. Use semantic versioning (for example 1.2.3 or v1.2.3)." >&2
   exit 2
 fi
 

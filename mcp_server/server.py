@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
+import json
 from pathlib import Path
 from collections import Counter
 from typing import Literal
@@ -227,8 +229,201 @@ def _run_machine_setup(args: list[str], timeout_seconds: int = 1800) -> dict[str
     )
 
 
+def _parse_rg_lines(stdout: str, max_lines: int = 500) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    for raw in stdout.splitlines()[: max(1, min(max_lines, 2000))]:
+        parts = raw.split(":", 2)
+        if len(parts) != 3:
+            continue
+        file_path, line_no, text = parts
+        try:
+            line_int = int(line_no)
+        except ValueError:
+            continue
+        rows.append({"file": file_path, "line": line_int, "text": text.strip()})
+    return rows
+
+
+def _group_by_file(rows: list[dict[str, object]], max_files: int = 30) -> list[dict[str, object]]:
+    grouped: dict[str, list[dict[str, object]]] = {}
+    for row in rows:
+        path = str(row["file"])
+        grouped.setdefault(path, []).append(row)
+
+    ranked = sorted(grouped.items(), key=lambda kv: len(kv[1]), reverse=True)[: max(1, min(max_files, 200))]
+    return [
+        {
+            "file": path,
+            "matches": len(items),
+            "snippets": [{"line": int(i["line"]), "text": str(i["text"])} for i in items[:5]],
+        }
+        for path, items in ranked
+    ]
+
+
+def _symbol_search_patterns(symbol: str) -> dict[str, str]:
+    escaped = re.escape(symbol)
+    return {
+        "definition": (
+            rf"(^\s*(def|class)\s+{escaped}\b)|"
+            rf"(^\s*func\s+{escaped}\b)|"
+            rf"(^\s*(type|interface|struct|enum)\s+{escaped}\b)|"
+            rf"(^\s*(const|var|let)\s+{escaped}\b)|"
+            rf"(^\s*{escaped}\s*[:=].*)"
+        ),
+        "reference": rf"\b{escaped}\b",
+    }
+
+
 def _command_exists(name: str) -> bool:
     return shutil.which(name) is not None
+
+
+def _collect_renovate_scan(repo: Path) -> dict[str, object]:
+    config_candidates = [
+        "renovate.json",
+        "renovate.json5",
+        ".renovaterc",
+        ".renovaterc.json",
+        ".github/renovate.json",
+    ]
+    config_paths = [p for p in config_candidates if (repo / p).exists()]
+
+    ecosystem_files: list[tuple[str, list[str]]] = [
+        ("npm", ["package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"]),
+        ("python", ["pyproject.toml", "requirements.txt", "poetry.lock", "Pipfile"]),
+        ("go", ["go.mod", "go.sum"]),
+        ("docker", ["Dockerfile", "docker-compose.yml", "docker-compose.yaml"]),
+        ("github-actions", [".github/workflows"]),
+        ("terraform", ["main.tf", "versions.tf"]),
+    ]
+    ecosystems: list[str] = []
+    for ecosystem, paths in ecosystem_files:
+        if any((repo / p).exists() for p in paths):
+            ecosystems.append(ecosystem)
+
+    content = ""
+    for p in config_paths:
+        try:
+            content += (repo / p).read_text(encoding="utf-8").lower() + "\n"
+        except Exception:
+            continue
+
+    checks: list[dict[str, object]] = [
+        {"id": "config_present", "passed": len(config_paths) > 0, "weight": 30, "hint": "Add renovate.json with baseline rules."},
+        {"id": "schedule_defined", "passed": "schedule" in content, "weight": 10, "hint": "Define update schedule windows."},
+        {"id": "grouping_rules", "passed": "packagerules" in content or "groupname" in content, "weight": 15, "hint": "Group related updates to reduce PR noise."},
+        {"id": "automerge_strategy", "passed": "automerge" in content, "weight": 10, "hint": "Configure guarded automerge for safe updates."},
+        {"id": "lockfile_maintenance", "passed": "lockfilemaintenance" in content, "weight": 10, "hint": "Enable lockfile maintenance for dependency health."},
+        {"id": "dashboard_enabled", "passed": "dependencydashboard" in content, "weight": 10, "hint": "Enable dependency dashboard for triage."},
+        {"id": "security_labeling", "passed": "labels" in content or "vulnerability" in content, "weight": 5, "hint": "Add labels/priority hints for security updates."},
+        {"id": "multi_ecosystem", "passed": len(ecosystems) >= 2, "weight": 10, "hint": "Ensure Renovate covers all detected ecosystems."},
+    ]
+
+    max_points = sum(int(item["weight"]) for item in checks)
+    earned = sum(int(item["weight"]) for item in checks if bool(item["passed"]))
+    score = int(round((earned / max_points) * 100)) if max_points else 0
+    recommendations = [{"id": str(item["id"]), "action": str(item["hint"])} for item in checks if not bool(item["passed"])]
+
+    baseline_config = {
+        "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+        "extends": ["config:recommended"],
+        "dependencyDashboard": True,
+        "lockFileMaintenance": {"enabled": True},
+        "separateMajorMinor": True,
+        "prConcurrentLimit": 8,
+        "packageRules": [
+            {
+                "matchUpdateTypes": ["patch", "minor"],
+                "automerge": True,
+                "groupName": "safe updates",
+            }
+        ],
+        "timezone": "UTC",
+        "schedule": ["before 5am on monday"],
+        "labels": ["dependencies", "renovate"],
+    }
+
+    return {
+        "repo_path": str(repo),
+        "config_present": len(config_paths) > 0,
+        "config_paths": config_paths,
+        "ecosystems": ecosystems,
+        "score": score,
+        "findings": checks,
+        "recommendations": recommendations,
+        "baseline_config": baseline_config,
+    }
+
+
+def _sanitize_backstage_name(value: str) -> str:
+    v = value.strip().lower().replace("_", "-").replace(" ", "-")
+    v = re.sub(r"[^a-z0-9-]", "", v)
+    v = v.strip("-")
+    return v or "component"
+
+
+def _normalize_github_slug(remote: str) -> str:
+    value = remote.strip().removesuffix(".git")
+    for prefix in ("https://github.com/", "http://github.com/", "git@github.com:"):
+        if value.startswith(prefix):
+            return value[len(prefix):]
+    return value
+
+
+def _collect_backstage_catalog(
+    repo: Path,
+    name: str,
+    owner: str,
+    system: str,
+    component_type: str,
+    lifecycle: str,
+    description: str,
+) -> dict[str, object]:
+    remote = _run_cmd(["git", "remote", "get-url", "origin"], repo_path=str(repo), timeout_seconds=10, require_git=True)
+    remote_url = str(remote.get("stdout", "")).strip() if bool(remote.get("ok", False)) else ""
+
+    languages = _detect_languages(repo, max_languages=5)
+    tags = ["leanforge", "developer-tooling"]
+    tags.extend(_sanitize_backstage_name(str(item.get("language", ""))) for item in languages)
+    tags = [t for i, t in enumerate(tags) if t and t not in tags[:i]]
+
+    lines = [
+        "apiVersion: backstage.io/v1alpha1",
+        "kind: Component",
+        "metadata:",
+        f"  name: {_sanitize_backstage_name(name)}",
+        f"  description: {json.dumps(description)}",
+        "  annotations:",
+    ]
+    if remote_url:
+        lines.append(f"    github.com/project-slug: {_normalize_github_slug(remote_url)}")
+    lines.extend([
+        "  tags:",
+        *[f"    - {tag}" for tag in tags],
+        "spec:",
+        f"  type: {_sanitize_backstage_name(component_type)}",
+        f"  lifecycle: {_sanitize_backstage_name(lifecycle)}",
+        f"  owner: {owner}",
+        f"  system: {_sanitize_backstage_name(system)}",
+    ])
+    catalog_yaml = "\n".join(lines) + "\n"
+
+    return {
+        "repo_path": str(repo),
+        "name": _sanitize_backstage_name(name),
+        "owner": owner,
+        "system": _sanitize_backstage_name(system),
+        "type": _sanitize_backstage_name(component_type),
+        "lifecycle": _sanitize_backstage_name(lifecycle),
+        "repo_url": remote_url,
+        "catalog_yaml": catalog_yaml,
+        "hints": [
+            "Save output as catalog-info.yaml in repository root.",
+            "Register catalog-info.yaml in Backstage catalog locations.",
+            "Add API/System entities as your architecture map grows.",
+        ],
+    }
 
 
 def _collect_repo_files(repo: Path, max_files: int = 15000) -> list[Path]:
@@ -857,6 +1052,37 @@ def engineering_stack_intelligence(
 
 
 @mcp.tool()
+def renovate_scanner(repo_path: str | None = None) -> dict[str, object]:
+    """Scan Renovate readiness, detected ecosystems, and baseline config guidance."""
+    repo = _resolve_repo(repo_path)
+    return _collect_renovate_scan(repo)
+
+
+@mcp.tool()
+def backstage_catalog_generator(
+    repo_path: str | None = None,
+    name: str | None = None,
+    owner: str = "group:default/platform",
+    system: str = "developer-tooling",
+    component_type: str = "service",
+    lifecycle: str = "production",
+    description: str = "LeanForge component",
+) -> dict[str, object]:
+    """Generate Backstage catalog-info.yaml content from repository metadata."""
+    repo = _resolve_repo(repo_path)
+    safe_name = name.strip() if isinstance(name, str) and name.strip() else repo.name
+    return _collect_backstage_catalog(
+        repo=repo,
+        name=safe_name,
+        owner=owner,
+        system=system,
+        component_type=component_type,
+        lifecycle=lifecycle,
+        description=description,
+    )
+
+
+@mcp.tool()
 def quality_model_catalog() -> dict[str, object]:
     """Return portable quality model metadata (dimensions, language coverage, cloud focus)."""
     return {
@@ -878,6 +1104,236 @@ def quality_model_catalog() -> dict[str, object]:
             "primary_tool": "repo_quality_intelligence",
             "focus": "portable, reusable quality intelligence from day one",
         },
+    }
+
+
+@mcp.tool()
+def connector_capability_catalog() -> dict[str, object]:
+    """Return a connector-first catalog for AI assistants and CLI orchestrators."""
+    return {
+        "name": "leanforge",
+        "mode": "connector-first",
+        "intent": "single capability layer for AI coding assistants and terminal workflows",
+        "surfaces": {
+            "cli": [
+                "leanforge status",
+                "leanforge setup",
+                "leanforge ask",
+                "leanforge quality",
+                "leanforge stack",
+                "leanforge renovate-scan",
+                "leanforge backstage-catalog",
+                "leanforge quality-model",
+                "leanforge quickstart",
+                "leanforge search",
+                "leanforge git-status",
+                "leanforge git-commits",
+                "leanforge git-show",
+                "leanforge git-history",
+                "leanforge git-blame",
+            ],
+            "mcp_tools": [
+                "machine_setup_help",
+                "machine_setup_status",
+                "run_machine_setup",
+                "git_status",
+                "git_recent_commits",
+                "git_show_commit",
+                "git_file_history",
+                "git_blame",
+                "repo_fast_search",
+                "code_intelligence_query",
+                "code_intelligence_find_symbol",
+                "code_intelligence_impact",
+                "repo_quality_intelligence",
+                "engineering_stack_intelligence",
+                "renovate_scanner",
+                "backstage_catalog_generator",
+                "quality_model_catalog",
+                "connector_capability_catalog",
+                "assistant_connection_guide",
+            ],
+        },
+        "workflow_contract": {
+            "execution_order": [
+                "machine_setup_status",
+                "git_status",
+                "git_recent_commits",
+                "repo_fast_search",
+                "repo_quality_intelligence",
+                "engineering_stack_intelligence",
+            ],
+            "safety": [
+                "bounded output",
+                "non-destructive defaults",
+                "explicit opt-in for setup changes",
+            ],
+            "output_style": "json-first for assistant interoperability",
+        },
+    }
+
+
+@mcp.tool()
+def assistant_connection_guide() -> dict[str, object]:
+    """Return integration playbook for common AI coding assistants and CLI tools."""
+    shared_prompt = (
+        "Use LeanForge as the connector layer. Start with machine_setup_status, then git_status, "
+        "git_recent_commits, repo_fast_search, and only then quality/stack analysis. "
+        "Run run_machine_setup only if the user explicitly requests environment changes."
+    )
+    return {
+        "positioning": "LeanForge provides one stable capability contract across assistants and terminal tooling.",
+        "assistants": [
+            {
+                "name": "GitHub Copilot Chat",
+                "integration": "MCP server",
+                "recommended_server": "leanforge-global",
+                "starter_prompt": shared_prompt,
+            },
+            {
+                "name": "Cursor",
+                "integration": "MCP server",
+                "recommended_server": "leanforge",
+                "starter_prompt": shared_prompt,
+            },
+            {
+                "name": "Claude Code",
+                "integration": "MCP-compatible tool bridge",
+                "recommended_server": "leanforge",
+                "starter_prompt": shared_prompt,
+            },
+            {
+                "name": "Aider",
+                "integration": "CLI orchestration",
+                "recommended_server": "leanforge CLI + JSON output",
+                "starter_prompt": "Use leanforge quickstart --json then run quality and stack checks before patching code.",
+            },
+            {
+                "name": "Terminal-first workflows",
+                "integration": "direct CLI",
+                "recommended_server": "leanforge binary",
+                "starter_prompt": "Run leanforge quickstart, then leanforge ask for intent routing.",
+            },
+        ],
+        "portable_cli_sequence": [
+            "leanforge quickstart --json",
+            "leanforge status",
+            "leanforge git-status",
+            "leanforge git-commits --limit 10",
+            "leanforge quality",
+            "leanforge stack",
+        ],
+    }
+
+
+@mcp.tool()
+def code_intelligence_find_symbol(
+    symbol: str,
+    repo_path: str | None = None,
+    max_results: int = 120,
+) -> dict[str, object]:
+    """Find likely symbol definitions and references across a repository (Sourcegraph-style quick navigation)."""
+    repo = _resolve_repo(repo_path)
+    safe_limit = max(10, min(max_results, 500))
+    patterns = _symbol_search_patterns(symbol)
+
+    def_res = _run_cmd(
+        ["rg", "-n", "--no-heading", "--smart-case", "--max-count", str(safe_limit), "-e", patterns["definition"]],
+        repo_path=str(repo),
+        timeout_seconds=20,
+        max_output_chars=80000,
+    )
+    ref_res = _run_cmd(
+        ["rg", "-n", "--no-heading", "--smart-case", "--max-count", str(safe_limit), "-e", patterns["reference"]],
+        repo_path=str(repo),
+        timeout_seconds=20,
+        max_output_chars=80000,
+    )
+
+    def_rows = _parse_rg_lines(str(def_res.get("stdout", "")), max_lines=safe_limit)
+    ref_rows = _parse_rg_lines(str(ref_res.get("stdout", "")), max_lines=safe_limit)
+
+    return {
+        "ok": bool(def_res.get("ok", True)) or bool(ref_res.get("ok", True)),
+        "repo_path": str(repo),
+        "symbol": symbol,
+        "summary": {
+            "definitions": len(def_rows),
+            "references": len(ref_rows),
+            "files_with_hits": len({str(r["file"]) for r in [*def_rows, *ref_rows]}),
+        },
+        "definitions": _group_by_file(def_rows, max_files=20),
+        "references": _group_by_file(ref_rows, max_files=30),
+    }
+
+
+@mcp.tool()
+def code_intelligence_impact(
+    symbol: str,
+    repo_path: str | None = None,
+    max_results: int = 200,
+) -> dict[str, object]:
+    """Estimate impact radius for a symbol by scanning references and listing top affected files."""
+    base = code_intelligence_find_symbol(symbol=symbol, repo_path=repo_path, max_results=max_results)
+    ref_groups = list(base.get("references", []))
+    impacted_files = [g for g in ref_groups if isinstance(g, dict)]
+    top_files = impacted_files[:10]
+
+    risk = "low"
+    total_refs = int(base.get("summary", {}).get("references", 0)) if isinstance(base.get("summary"), dict) else 0
+    if total_refs >= 100:
+        risk = "high"
+    elif total_refs >= 30:
+        risk = "medium"
+
+    return {
+        "ok": bool(base.get("ok", False)),
+        "repo_path": base.get("repo_path"),
+        "symbol": symbol,
+        "impact": {
+            "risk": risk,
+            "total_references": total_refs,
+            "affected_files": len(impacted_files),
+            "top_files": top_files,
+        },
+        "guidance": [
+            "Review top_files first and identify tests covering these codepaths.",
+            "If risk is medium/high, prefer incremental refactors with validation after each step.",
+            "Use git_recent_commits scoped by affected file to identify likely owners.",
+        ],
+    }
+
+
+@mcp.tool()
+def code_intelligence_query(
+    query: str,
+    repo_path: str | None = None,
+    include_glob: str | None = None,
+    max_results: int = 150,
+) -> dict[str, object]:
+    """Structured cross-file query with grouped snippets (Sourcegraph-style code search result view)."""
+    repo = _resolve_repo(repo_path)
+    safe_limit = max(10, min(max_results, 800))
+    cmd = ["rg", "-n", "--no-heading", "--smart-case", "--max-count", str(safe_limit), query]
+    if include_glob:
+        cmd.extend(["-g", include_glob])
+
+    result = _run_cmd(
+        cmd,
+        repo_path=str(repo),
+        timeout_seconds=20,
+        max_output_chars=120000,
+    )
+    rows = _parse_rg_lines(str(result.get("stdout", "")), max_lines=safe_limit)
+    grouped = _group_by_file(rows, max_files=40)
+
+    return {
+        "ok": bool(result.get("ok", False)),
+        "repo_path": str(repo),
+        "query": query,
+        "total_matches": len(rows),
+        "files_with_matches": len(grouped),
+        "results": grouped,
     }
 
 

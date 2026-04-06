@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.python-version
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Go and build outputs
+leanforge
+dist/
+build/
+coverage/
+*.out
+
+# Node and frontend
+node_modules/
+.next/
+
+# Editors and logs
+.vscode-test/
+.idea/
+*.log

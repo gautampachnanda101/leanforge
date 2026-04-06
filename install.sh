@@ -14,6 +14,8 @@ USE_PREBUILT=false
 PREBUILT_ONLY=false
 VERSION="${LEANFORGE_VERSION:-v0.1.0}"
 RELEASE_BASE_URL="${LEANFORGE_RELEASE_BASE_URL:-}"
+USE_HOMEBREW_TAP=false
+HOMEBREW_TAP="${LEANFORGE_HOMEBREW_TAP:-gautampachnanda101/homebrew-tap}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -34,6 +36,14 @@ while [[ $# -gt 0 ]]; do
       RELEASE_BASE_URL="$2"
       shift 2
       ;;
+    --use-homebrew-tap)
+      USE_HOMEBREW_TAP=true
+      shift
+      ;;
+    --homebrew-tap)
+      HOMEBREW_TAP="$2"
+      shift 2
+      ;;
     *)
       err "Unknown option: $1"
       exit 2
@@ -45,6 +55,49 @@ OS="$(uname -s)"
 if [[ "$OS" != "Darwin" && "$OS" != "Linux" ]]; then
   err "Unsupported OS: $OS. Only macOS and Linux are supported."
   exit 1
+fi
+
+if [[ "$USE_HOMEBREW_TAP" == true ]]; then
+  if [[ "$OS" != "Darwin" ]]; then
+    err "Homebrew tap installer mode is only supported on macOS."
+    exit 1
+  fi
+
+  if ! command -v brew >/dev/null 2>&1; then
+    err "Homebrew is required for --use-homebrew-tap. Install Homebrew and rerun."
+    exit 1
+  fi
+
+  formula_ref="${HOMEBREW_TAP}/leanforge"
+  log "Installing LeanForge from Homebrew tap: $formula_ref"
+  brew tap "$HOMEBREW_TAP"
+  if brew list --versions "$formula_ref" >/dev/null 2>&1; then
+    brew upgrade "$formula_ref" || true
+  else
+    brew install "$formula_ref"
+  fi
+
+  hash -r
+  if ! command -v leanforge >/dev/null 2>&1; then
+    err "Homebrew install completed, but 'leanforge' is not on PATH yet. Open a new terminal and rerun."
+    exit 1
+  fi
+
+  leanforge version >/dev/null
+  cat <<EOF
+
+Install complete (Homebrew tap).
+
+Tap: $HOMEBREW_TAP
+Formula: $formula_ref
+
+Next:
+1) Reload your terminal if command lookup is stale.
+2) Run: leanforge status
+3) Optional MCP setup: ./scripts/install-vscode-global-mcp.sh
+
+EOF
+  exit 0
 fi
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -166,6 +219,9 @@ cat <<'EOF'
 Install complete.
 
 Next:
+0) If 'leanforge' is not found in this terminal, run:
+  export PATH="$HOME/.local/bin:$PATH"
+  hash -r
 1) Reload VS Code window.
 2) Use MCP server: leanforge-global
 3) Try natural language CLI:
@@ -173,6 +229,10 @@ Next:
 
 Optional prebuilt install mode:
   LEANFORGE_RELEASE_BASE_URL=<base-url> ./install.sh --use-prebuilt --version ${VERSION}
+
+Optional Homebrew tap install mode (macOS):
+  ./install.sh --use-homebrew-tap
+  ./install.sh --use-homebrew-tap --homebrew-tap gautampachnanda101/homebrew-tap
 
 Python CLI is still available for rapid iteration:
   uv run python -m mcp_server.cli ask "show recent commits"

@@ -163,8 +163,20 @@ func main() {
 		runQuality(os.Args[2:])
 	case "stack":
 		runStack(os.Args[2:])
+	case "renovate-scan":
+		runRenovateScan(os.Args[2:])
+	case "backstage-catalog":
+		runBackstageCatalog(os.Args[2:])
 	case "quality-model":
 		runQualityModel()
+	case "catalog":
+		runCatalog()
+	case "connector":
+		runConnector()
+	case "quickstart":
+		runQuickstart(os.Args[2:])
+	case "prompt-pack":
+		runPromptPack(os.Args[2:])
 	case "ui":
 		runUI(os.Args[2:])
 	case "git-status":
@@ -193,21 +205,45 @@ func usage() {
 	fmt.Println("Usage: leanforge <command> [options]")
 	fmt.Println()
 	fmt.Println("Commands:")
-	fmt.Println("  version        Show version")
-	fmt.Println("  status         Check machine setup prerequisites")
-	fmt.Println("  setup          Run machine-setup.sh")
-	fmt.Println("  ask            Natural language command routing")
-	fmt.Println("  quality        Repo quality intelligence scorecard")
-	fmt.Println("  stack          Free engineering stack readiness")
-	fmt.Println("  quality-model  Portable quality model metadata")
-	fmt.Println("  ui             Launch lightweight local web UI")
-	fmt.Println("  git-status     Show git status")
-	fmt.Println("  git-commits    Show recent commits")
-	fmt.Println("  git-show       Show commit details")
-	fmt.Println("  git-history    Show file history")
-	fmt.Println("  git-blame      Show line blame")
-	fmt.Println("  search         Fast repo search via rg")
-	fmt.Println("  mcp            Run Python MCP server")
+	usageLine("version", "Show version")
+	usageLine("status", "Check machine setup prerequisites")
+	usageLine("setup", "Run machine-setup.sh")
+	usageLine("ask", "Natural language command routing")
+	usageLine("quality", "Repo quality intelligence scorecard")
+	usageLine("stack", "Free engineering stack readiness")
+	usageLine("renovate-scan", "Renovate readiness and config scanner")
+	usageLine("backstage-catalog", "Generate Backstage catalog-info yaml")
+	usageLine("quality-model", "Portable quality model metadata")
+	usageLine("catalog", "Connector capability catalog")
+	usageLine("connector", "AI assistant integration guide")
+	usageLine("quickstart", "First-time setup and workflow guide")
+	usageLine("prompt-pack", "Persona-based prompt templates")
+	usageLine("ui", "Launch lightweight local web UI")
+	usageLine("git-status", "Show git status")
+	usageLine("git-commits", "Show recent commits")
+	usageLine("git-show", "Show commit details")
+	usageLine("git-history", "Show file history")
+	usageLine("git-blame", "Show line blame")
+	usageLine("search", "Fast repo search via rg")
+	usageLine("mcp", "Run Python MCP server")
+	fmt.Println()
+	fmt.Println("Natural language examples (leanforge ask):")
+	fmt.Println("  leanforge ask \"show git status\"")
+	fmt.Println("  leanforge ask \"show recent commits from this repo\"")
+	fmt.Println("  leanforge ask \"search for machine_setup_status in this repo\"")
+	fmt.Println("  leanforge ask \"analyze repo quality and list top risks\"")
+	fmt.Println("  leanforge ask \"check engineering stack readiness\"")
+	fmt.Println("  leanforge ask \"show connector guide for Cursor and Copilot\"")
+	fmt.Println("  leanforge ask \"I am a new user, give me a quickstart plan\"")
+	fmt.Println("  leanforge ask \"show prompt pack for devops\"")
+	fmt.Println()
+	fmt.Println("Prompt pack by persona:")
+	fmt.Println("  docs/prompt-pack.md")
+	fmt.Println("  leanforge prompt-pack --persona beginner")
+}
+
+func usageLine(cmd string, desc string) {
+	fmt.Printf("  %-18s %s\n", paint(ansiGreen, cmd), desc)
 }
 
 func repoRoot() string {
@@ -311,10 +347,36 @@ func runAsk(args []string) {
 	switch {
 	case strings.Contains(question, "quality") || strings.Contains(question, "health") || strings.Contains(question, "intelligence"):
 		runQuality([]string{})
+	case strings.Contains(question, "what should do first") || strings.Contains(question, "what should i do first") || strings.Contains(question, "what i should do first") || strings.Contains(question, "what to do first") || strings.Contains(question, "first step"):
+		runGitStatusWithGuidance()
 	case strings.Contains(question, "stack") || strings.Contains(question, "renovate") || strings.Contains(question, "sonar") || strings.Contains(question, "trivy") || strings.Contains(question, "zap"):
-		runStack([]string{})
+		if strings.Contains(question, "scanner") || strings.Contains(question, "scan") {
+			runRenovateScan([]string{})
+		} else {
+			runStack([]string{})
+		}
+	case strings.Contains(question, "backstage") || strings.Contains(question, "catalog-info") || strings.Contains(question, "catalogue"):
+		runBackstageCatalog([]string{})
 	case strings.Contains(question, "model") || strings.Contains(question, "portable") || strings.Contains(question, "multicloud") || strings.Contains(question, "multilanguage"):
 		runQualityModel()
+	case strings.Contains(question, "catalog") || strings.Contains(question, "capabilities"):
+		runCatalog()
+	case strings.Contains(question, "connector") || strings.Contains(question, "copilot") || strings.Contains(question, "cursor") || strings.Contains(question, "claude") || strings.Contains(question, "aider") || strings.Contains(question, "assistant"):
+		runConnector()
+	case strings.Contains(question, "quickstart") || strings.Contains(question, "first time") || strings.Contains(question, "new user") || strings.Contains(question, "getting started") || strings.Contains(question, "onboard"):
+		runQuickstart([]string{})
+	case strings.Contains(question, "prompt pack") || strings.Contains(question, "persona"):
+		if strings.Contains(question, "beginner") {
+			runPromptPack([]string{"--persona", "beginner"})
+		} else if strings.Contains(question, "tech lead") {
+			runPromptPack([]string{"--persona", "tech-lead"})
+		} else if strings.Contains(question, "devops") || strings.Contains(question, "platform") {
+			runPromptPack([]string{"--persona", "devops"})
+		} else if strings.Contains(question, "engineering manager") || strings.Contains(question, "em") {
+			runPromptPack([]string{"--persona", "em"})
+		} else {
+			runPromptPack([]string{})
+		}
 	case strings.Contains(question, "ui") || strings.Contains(question, "dashboard"):
 		runUI([]string{})
 	case strings.Contains(question, "git status"):
@@ -367,6 +429,103 @@ func runGit(args []string) {
 	}
 }
 
+func runGitStatusWithGuidance() {
+	cmd := exec.Command("git", "status", "--short", "--branch")
+	cmd.Dir = repoRoot()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		logError(string(out))
+		logError(err.Error())
+		os.Exit(2)
+	}
+
+	statusText := strings.TrimSpace(string(out))
+	lines := strings.Split(statusText, "\n")
+	branch := ""
+	entries := make([]string, 0, len(lines))
+	hasChanges := false
+	hasPycache := false
+	hasBinary := false
+	hasLock := false
+	modified := 0
+	untracked := 0
+	other := 0
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "##") {
+			branch = strings.TrimPrefix(trimmed, "## ")
+			continue
+		}
+		entries = append(entries, trimmed)
+		hasChanges = true
+		if strings.HasPrefix(trimmed, "??") {
+			untracked++
+		} else if strings.HasPrefix(trimmed, "M") || strings.HasPrefix(trimmed, "A") || strings.HasPrefix(trimmed, "D") || strings.HasPrefix(trimmed, "R") || strings.HasPrefix(trimmed, "C") || strings.HasPrefix(trimmed, "UU") || strings.HasPrefix(trimmed, "AM") || strings.HasPrefix(trimmed, "MM") {
+			modified++
+		} else {
+			other++
+		}
+		if strings.Contains(trimmed, "__pycache__") {
+			hasPycache = true
+		}
+		if strings.HasSuffix(trimmed, " leanforge") || strings.Contains(trimmed, " leanforge") {
+			hasBinary = true
+		}
+		if strings.HasSuffix(trimmed, " uv.lock") || strings.Contains(trimmed, " uv.lock") {
+			hasLock = true
+		}
+	}
+
+	fmt.Println("Git Status")
+	fmt.Println("----------")
+	if branch == "" {
+		branch = "unknown"
+	}
+	fmt.Printf("Branch: %s\n", branch)
+	fmt.Printf("Modified: %d | Untracked: %d | Other: %d\n", modified, untracked, other)
+
+	if !hasChanges {
+		fmt.Println("\nWorking tree is clean.")
+		fmt.Println("First step: leanforge quality")
+		fmt.Println("Reason: get a baseline quality and risk snapshot for this repo.")
+		return
+	}
+
+	fmt.Println("\nChanged paths")
+	fmt.Println("-------------")
+	for _, e := range entries {
+		fmt.Printf("- %s\n", e)
+	}
+
+	fmt.Println("\nWhat To Do First")
+	fmt.Println("----------------")
+	step := 1
+	if hasPycache {
+		fmt.Printf("%d) Remove runtime cache noise\n", step)
+		fmt.Println("   Command: rm -rf mcp_server/__pycache__/")
+		step++
+	}
+	if hasBinary {
+		fmt.Printf("%d) Keep local binary out of normal commits\n", step)
+		fmt.Println("   File: leanforge")
+		step++
+	}
+	if hasLock {
+		fmt.Printf("%d) Decide lockfile policy before staging\n", step)
+		fmt.Println("   File: uv.lock (commit only if your team wants locked Python deps)")
+		step++
+	}
+	fmt.Printf("%d) Stage intended source/doc changes\n", step)
+	fmt.Println("   Tip: add files explicitly instead of using git add .")
+	step++
+	fmt.Printf("%d) Re-check status\n", step)
+	fmt.Println("   Command: leanforge git-status")
+}
+
 func runGitCommits(args []string) {
 	fs := flag.NewFlagSet("git-commits", flag.ExitOnError)
 	limit := fs.Int("limit", 20, "max commits")
@@ -386,7 +545,7 @@ func runGitShow(args []string) {
 	_ = fs.Parse(args)
 	gitArgs := []string{"show", "--stat", "--format=fuller", *commit}
 	if !*patch {
-		gitArgs = append([]string{"show", "--no-patch", "--stat", "--format=fuller", *commit})
+		gitArgs = []string{"show", "--no-patch", "--stat", "--format=fuller", *commit}
 	}
 	runGit(gitArgs)
 }
@@ -527,23 +686,23 @@ func runQuality(args []string) {
 	}
 
 	result := map[string]any{
-		"repo_path":      repo,
-		"model_version":  "leanforge-portable-v1",
+		"repo_path":     repo,
+		"model_version": "leanforge-portable-v1",
 		"portable_concepts": map[string]any{
-			"dimensions": []string{"maintainability", "reliability", "security", "operability", "delivery_health", "ai_readiness"},
+			"dimensions":              []string{"maintainability", "reliability", "security", "operability", "delivery_health", "ai_readiness"},
 			"top_languages_supported": 50,
-			"multi_cloud_ready": true,
+			"multi_cloud_ready":       true,
 		},
-		"score":          score,
-		"maturity":       maturity,
-		"checks_passed":  passed,
-		"checks_total":   len(checks),
-		"portable_dimensions": portableDimensions(repo, checks),
-		"detected_languages":  detectLanguages(repo, 50),
-		"cloud_posture":       detectCloudPosture(repo),
+		"score":                          score,
+		"maturity":                       maturity,
+		"checks_passed":                  passed,
+		"checks_total":                   len(checks),
+		"portable_dimensions":            portableDimensions(repo, checks),
+		"detected_languages":             detectLanguages(repo, 50),
+		"cloud_posture":                  detectCloudPosture(repo),
 		"engineering_stack_intelligence": computeStackIntelligence(repo, !*noRec, !*allowPaid),
-		"findings":       findings,
-		"recommendations": recs,
+		"findings":                       findings,
+		"recommendations":                recs,
 	}
 
 	enc := json.NewEncoder(os.Stdout)
@@ -563,6 +722,263 @@ func runStack(args []string) {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(result)
+}
+
+func runRenovateScan(args []string) {
+	fs := flag.NewFlagSet("renovate-scan", flag.ExitOnError)
+	jsonOut := fs.Bool("json", true, "emit JSON output")
+	logThemeFlag := fs.String("log-theme", logTheme, "default|compact|verbose")
+	_ = fs.Parse(args)
+	setLogTheme(*logThemeFlag)
+
+	repo := repoRoot()
+	result := collectRenovateScan(repo)
+
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(result)
+		return
+	}
+
+	fmt.Println("Renovate Scanner")
+	fmt.Println("----------------")
+	fmt.Printf("Repo: %s\n", result["repo_path"])
+	fmt.Printf("Config present: %v\n", result["config_present"])
+	fmt.Printf("Ecosystems detected: %v\n", result["ecosystems"])
+	fmt.Printf("Readiness score: %v\n", result["score"])
+}
+
+func runBackstageCatalog(args []string) {
+	fs := flag.NewFlagSet("backstage-catalog", flag.ExitOnError)
+	name := fs.String("name", "", "component name (defaults to repo folder name)")
+	owner := fs.String("owner", "group:default/platform", "Backstage owner reference")
+	system := fs.String("system", "developer-tooling", "Backstage system")
+	typeName := fs.String("type", "service", "component type")
+	lifecycle := fs.String("lifecycle", "production", "component lifecycle")
+	description := fs.String("description", "LeanForge component", "component description")
+	jsonOut := fs.Bool("json", false, "emit JSON containing YAML")
+	logThemeFlag := fs.String("log-theme", logTheme, "default|compact|verbose")
+	_ = fs.Parse(args)
+	setLogTheme(*logThemeFlag)
+
+	repo := repoRoot()
+	if strings.TrimSpace(*name) == "" {
+		*name = filepath.Base(repo)
+	}
+
+	result := generateBackstageCatalog(repo, *name, *owner, *system, *typeName, *lifecycle, *description)
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(result)
+		return
+	}
+
+	fmt.Println(result["catalog_yaml"])
+}
+
+func collectRenovateScan(repo string) map[string]any {
+	has := func(path string) bool {
+		_, err := os.Stat(filepath.Join(repo, path))
+		return err == nil
+	}
+
+	configPaths := []string{"renovate.json", "renovate.json5", ".renovaterc", ".renovaterc.json", ".github/renovate.json"}
+	foundConfig := []string{}
+	for _, p := range configPaths {
+		if has(p) {
+			foundConfig = append(foundConfig, p)
+		}
+	}
+
+	ecosystemMap := []struct {
+		name  string
+		paths []string
+	}{
+		{"npm", []string{"package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock"}},
+		{"python", []string{"pyproject.toml", "requirements.txt", "poetry.lock", "Pipfile"}},
+		{"go", []string{"go.mod", "go.sum"}},
+		{"docker", []string{"Dockerfile", "docker-compose.yml", "docker-compose.yaml"}},
+		{"github-actions", []string{".github/workflows"}},
+		{"terraform", []string{"main.tf", "versions.tf"}},
+	}
+
+	ecosystems := []string{}
+	for _, eco := range ecosystemMap {
+		for _, p := range eco.paths {
+			if has(p) {
+				ecosystems = append(ecosystems, eco.name)
+				break
+			}
+		}
+	}
+
+	content := ""
+	for _, p := range foundConfig {
+		b, err := os.ReadFile(filepath.Join(repo, p))
+		if err == nil {
+			content += strings.ToLower(string(b)) + "\n"
+		}
+	}
+
+	checks := []map[string]any{
+		{"id": "config_present", "passed": len(foundConfig) > 0, "weight": 30, "hint": "Add renovate.json with baseline rules."},
+		{"id": "schedule_defined", "passed": strings.Contains(content, "schedule"), "weight": 10, "hint": "Define update schedule windows."},
+		{"id": "grouping_rules", "passed": strings.Contains(content, "packagerules") || strings.Contains(content, "groupname"), "weight": 15, "hint": "Group related updates to reduce PR noise."},
+		{"id": "automerge_strategy", "passed": strings.Contains(content, "automerge"), "weight": 10, "hint": "Configure guarded automerge for safe updates."},
+		{"id": "lockfile_maintenance", "passed": strings.Contains(content, "lockfilemaintenance"), "weight": 10, "hint": "Enable lockfile maintenance for dependency health."},
+		{"id": "dashboard_enabled", "passed": strings.Contains(content, "dependencydashboard"), "weight": 10, "hint": "Enable dependency dashboard for triage."},
+		{"id": "security_labeling", "passed": strings.Contains(content, "labels") || strings.Contains(content, "vulnerability"), "weight": 5, "hint": "Add labels/priority hints for security updates."},
+		{"id": "multi_ecosystem", "passed": len(ecosystems) >= 2, "weight": 10, "hint": "Ensure Renovate covers all detected ecosystems."},
+	}
+
+	maxPoints := 0
+	earned := 0
+	recs := []map[string]string{}
+	for _, check := range checks {
+		w, _ := check["weight"].(int)
+		maxPoints += w
+		ok, _ := check["passed"].(bool)
+		if ok {
+			earned += w
+		} else {
+			recs = append(recs, map[string]string{"id": check["id"].(string), "action": check["hint"].(string)})
+		}
+	}
+
+	score := 0
+	if maxPoints > 0 {
+		score = int(float64(earned) / float64(maxPoints) * 100.0)
+	}
+
+	baseline := map[string]any{
+		"$schema":             "https://docs.renovatebot.com/renovate-schema.json",
+		"extends":             []string{"config:recommended"},
+		"dependencyDashboard": true,
+		"lockFileMaintenance": map[string]any{"enabled": true},
+		"separateMajorMinor":  true,
+		"prConcurrentLimit":   8,
+		"packageRules":        []map[string]any{{"matchUpdateTypes": []string{"patch", "minor"}, "automerge": true, "groupName": "safe updates"}},
+		"timezone":            "UTC",
+		"schedule":            []string{"before 5am on monday"},
+		"labels":              []string{"dependencies", "renovate"},
+	}
+
+	return map[string]any{
+		"repo_path":       repo,
+		"config_present":  len(foundConfig) > 0,
+		"config_paths":    foundConfig,
+		"ecosystems":      ecosystems,
+		"score":           score,
+		"findings":        checks,
+		"recommendations": recs,
+		"baseline_config": baseline,
+	}
+}
+
+func generateBackstageCatalog(repo string, name string, owner string, system string, typeName string, lifecycle string, description string) map[string]any {
+	remoteURL := ""
+	cmd := exec.Command("git", "remote", "get-url", "origin")
+	cmd.Dir = repo
+	if out, err := cmd.Output(); err == nil {
+		remoteURL = strings.TrimSpace(string(out))
+	}
+
+	languages := detectLanguages(repo, 5)
+	tags := []string{"leanforge", "developer-tooling"}
+	for _, lang := range languages {
+		if n, ok := lang["language"].(string); ok && n != "" {
+			tags = append(tags, strings.ToLower(strings.ReplaceAll(n, " ", "-")))
+		}
+	}
+
+	specLines := []string{
+		"apiVersion: backstage.io/v1alpha1",
+		"kind: Component",
+		"metadata:",
+		fmt.Sprintf("  name: %s", sanitizeK8sName(name)),
+		fmt.Sprintf("  description: %s", quoteYAMLString(description)),
+		"  annotations:",
+	}
+	if remoteURL != "" {
+		specLines = append(specLines, fmt.Sprintf("    github.com/project-slug: %s", normalizeGitHubSlug(remoteURL)))
+	}
+	specLines = append(specLines,
+		"  tags:",
+	)
+	for _, tag := range uniqueStrings(tags) {
+		specLines = append(specLines, fmt.Sprintf("    - %s", sanitizeK8sName(tag)))
+	}
+	specLines = append(specLines,
+		"spec:",
+		fmt.Sprintf("  type: %s", sanitizeK8sName(typeName)),
+		fmt.Sprintf("  lifecycle: %s", sanitizeK8sName(lifecycle)),
+		fmt.Sprintf("  owner: %s", owner),
+		fmt.Sprintf("  system: %s", sanitizeK8sName(system)),
+	)
+
+	yaml := strings.Join(specLines, "\n") + "\n"
+
+	return map[string]any{
+		"repo_path":    repo,
+		"name":         sanitizeK8sName(name),
+		"owner":        owner,
+		"system":       sanitizeK8sName(system),
+		"type":         sanitizeK8sName(typeName),
+		"lifecycle":    sanitizeK8sName(lifecycle),
+		"repo_url":     remoteURL,
+		"catalog_yaml": yaml,
+		"hints": []string{
+			"Save output as catalog-info.yaml in repository root.",
+			"Register the component in Backstage catalog locations.",
+			"Add API/System entities as your architecture map grows.",
+		},
+	}
+}
+
+func sanitizeK8sName(value string) string {
+	v := strings.ToLower(strings.TrimSpace(value))
+	v = strings.ReplaceAll(v, "_", "-")
+	v = strings.ReplaceAll(v, " ", "-")
+	clean := strings.Builder{}
+	for _, r := range v {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			clean.WriteRune(r)
+		}
+	}
+	out := strings.Trim(clean.String(), "-")
+	if out == "" {
+		return "component"
+	}
+	return out
+}
+
+func quoteYAMLString(value string) string {
+	v := strings.ReplaceAll(value, "\"", "\\\"")
+	return "\"" + v + "\""
+}
+
+func normalizeGitHubSlug(remoteURL string) string {
+	v := strings.TrimSpace(remoteURL)
+	v = strings.TrimSuffix(v, ".git")
+	v = strings.TrimPrefix(v, "https://github.com/")
+	v = strings.TrimPrefix(v, "http://github.com/")
+	v = strings.TrimPrefix(v, "git@github.com:")
+	return v
+}
+
+func uniqueStrings(values []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
 }
 
 func runQualityModel() {
@@ -589,6 +1005,363 @@ func runQualityModel() {
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(result)
+}
+
+func runCatalog() {
+	result := catalogPayload()
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(result)
+}
+
+func catalogPayload() map[string]any {
+	return map[string]any{
+		"name":   "leanforge",
+		"mode":   "connector-first",
+		"intent": "single capability layer for AI coding assistants and terminal workflows",
+		"surfaces": map[string]any{
+			"cli": []string{
+				"leanforge status",
+				"leanforge setup",
+				"leanforge ask",
+				"leanforge quality",
+				"leanforge stack",
+				"leanforge renovate-scan",
+				"leanforge backstage-catalog",
+				"leanforge quality-model",
+				"leanforge catalog",
+				"leanforge connector",
+				"leanforge quickstart",
+				"leanforge search",
+				"leanforge git-status",
+				"leanforge git-commits",
+				"leanforge git-show",
+				"leanforge git-history",
+				"leanforge git-blame",
+			},
+			"mcp_tools": []string{
+				"machine_setup_help",
+				"machine_setup_status",
+				"run_machine_setup",
+				"git_status",
+				"git_recent_commits",
+				"git_show_commit",
+				"git_file_history",
+				"git_blame",
+				"repo_fast_search",
+				"repo_quality_intelligence",
+				"engineering_stack_intelligence",
+				"renovate_scanner",
+				"backstage_catalog_generator",
+				"quality_model_catalog",
+				"connector_capability_catalog",
+				"assistant_connection_guide",
+			},
+		},
+		"workflow_contract": map[string]any{
+			"execution_order": []string{
+				"machine_setup_status",
+				"git_status",
+				"git_recent_commits",
+				"repo_fast_search",
+				"repo_quality_intelligence",
+				"engineering_stack_intelligence",
+			},
+			"safety": []string{
+				"bounded output",
+				"non-destructive defaults",
+				"explicit opt-in for setup changes",
+			},
+			"output_style": "json-first for assistant interoperability",
+		},
+	}
+}
+
+func runConnector() {
+	result := connectorGuidePayload()
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(result)
+}
+
+func connectorGuidePayload() map[string]any {
+	sharedPrompt := "Use LeanForge as the connector layer. Start with machine_setup_status, then git_status, git_recent_commits, repo_fast_search, and only then quality/stack analysis. Run run_machine_setup only if the user explicitly requests environment changes."
+	return map[string]any{
+		"positioning": "LeanForge provides one stable capability contract across assistants and terminal tooling.",
+		"assistants": []map[string]string{
+			{
+				"name":               "GitHub Copilot Chat",
+				"integration":        "MCP server",
+				"recommended_server": "leanforge-global",
+				"starter_prompt":     sharedPrompt,
+			},
+			{
+				"name":               "Cursor",
+				"integration":        "MCP server",
+				"recommended_server": "leanforge",
+				"starter_prompt":     sharedPrompt,
+			},
+			{
+				"name":               "Claude Code",
+				"integration":        "MCP-compatible tool bridge",
+				"recommended_server": "leanforge",
+				"starter_prompt":     sharedPrompt,
+			},
+			{
+				"name":               "Aider",
+				"integration":        "CLI orchestration",
+				"recommended_server": "leanforge CLI + JSON output",
+				"starter_prompt":     "Use leanforge quickstart --json then run quality and stack checks before patching code.",
+			},
+			{
+				"name":               "Terminal-first workflows",
+				"integration":        "direct CLI",
+				"recommended_server": "leanforge binary",
+				"starter_prompt":     "Run leanforge quickstart, then leanforge ask for intent routing.",
+			},
+		},
+		"portable_cli_sequence": []string{
+			"leanforge quickstart --json",
+			"leanforge status",
+			"leanforge git-status",
+			"leanforge git-commits --limit 10",
+			"leanforge quality",
+			"leanforge stack",
+		},
+	}
+}
+
+func runQuickstart(args []string) {
+	fs := flag.NewFlagSet("quickstart", flag.ExitOnError)
+	jsonOut := fs.Bool("json", false, "emit quickstart plan as JSON")
+	_ = fs.Parse(args)
+
+	repo := repoRoot()
+	status := collectStatus(repo)
+	steps := []map[string]any{
+		{
+			"step":        1,
+			"title":       "Verify local prerequisites",
+			"command":     "leanforge status",
+			"why":         "Checks machine setup script and common dependencies before any install action.",
+			"recommended": true,
+		},
+		{
+			"step":        2,
+			"title":       "Run safe setup mode",
+			"command":     "leanforge setup --no-update",
+			"why":         "Applies a conservative setup pass without a package index refresh.",
+			"recommended": true,
+		},
+		{
+			"step":        3,
+			"title":       "Inspect repository state",
+			"command":     "leanforge git-status && leanforge git-commits --limit 10",
+			"why":         "Gives you an immediate view of repo cleanliness and recent changes.",
+			"recommended": true,
+		},
+		{
+			"step":        4,
+			"title":       "Run quality snapshot",
+			"command":     "leanforge quality",
+			"why":         "Generates a readiness scorecard and prioritized recommendations.",
+			"recommended": true,
+		},
+		{
+			"step":        5,
+			"title":       "Use natural language helper",
+			"command":     "leanforge ask \"show git status\"",
+			"why":         "Lets new users discover capabilities through plain language.",
+			"recommended": true,
+		},
+	}
+
+	if *jsonOut {
+		result := map[string]any{
+			"repo_path": repo,
+			"profile": map[string]any{
+				"os":                  status["os"],
+				"brew_installed":      status["brew_installed"],
+				"oh_my_zsh_installed": status["oh_my_zsh_installed"],
+			},
+			"steps": steps,
+			"next": []string{
+				"leanforge stack",
+				"leanforge search --query \"machine_setup_status\"",
+				"leanforge ui --port 8787",
+			},
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(result)
+		return
+	}
+
+	logInfo("LeanForge quickstart for first-time users")
+	fmt.Printf("1) %s\n", "leanforge status")
+	fmt.Println("   Check prerequisites before making changes.")
+	fmt.Printf("2) %s\n", "leanforge setup --no-update")
+	fmt.Println("   Run conservative machine setup.")
+	fmt.Printf("3) %s\n", "leanforge git-status && leanforge git-commits --limit 10")
+	fmt.Println("   Review current repository state.")
+	fmt.Printf("4) %s\n", "leanforge quality")
+	fmt.Println("   Get a quality and AI-readiness baseline.")
+	fmt.Printf("5) %s\n", "leanforge ask \"show git status\"")
+	fmt.Println("   Explore commands in natural language.")
+	fmt.Println()
+	logOK("Next: leanforge stack | leanforge ui --port 8787")
+}
+
+func runPromptPack(args []string) {
+	fs := flag.NewFlagSet("prompt-pack", flag.ExitOnError)
+	persona := fs.String("persona", "all", "all|beginner|tech-lead|devops|em")
+	jsonOut := fs.Bool("json", false, "emit prompt pack as JSON")
+	copyIndex := fs.Int("copy", 0, "print one ready-to-run leanforge ask command by index (1-based)")
+	_ = fs.Parse(args)
+
+	pack := map[string][]string{
+		"beginner": {
+			"I am new to this repo. Use LeanForge quickstart flow and explain each step in plain language.",
+			"Use LeanForge to check git status and summarize what I should do first today.",
+			"Search for TODO and FIXME with LeanForge, then prioritize the easiest starter tasks.",
+			"Run LeanForge quality intelligence and explain the top 3 improvements for a junior dev.",
+			"Show me how to verify setup safely before changing my machine.",
+		},
+		"tech-lead": {
+			"Use LeanForge quality and stack intelligence to produce top risks, ownership hints, and a 2-week action plan.",
+			"Run LeanForge git insights and summarize delivery health signals from recent commits.",
+			"Use LeanForge fast search to find hot spots around auth, payments, and migrations; provide risk notes.",
+			"Generate a review checklist based on LeanForge findings for this sprint.",
+			"Show a merge-readiness summary using quality signals and missing controls.",
+		},
+		"devops": {
+			"Use LeanForge stack intelligence and return free-only hardening actions for Renovate, SonarQube Community, Trivy, and OWASP ZAP.",
+			"Run LeanForge quality model catalog and map coverage to AWS, Azure, GCP, Kubernetes, and Terraform posture.",
+			"Use LeanForge to identify missing CI, security, and editor standards, then propose rollout order.",
+			"Search the repo for deployment, container, and IaC patterns and summarize operational gaps.",
+			"Give me a safe machine setup plan for CLI-only mode with minimal changes.",
+		},
+		"em": {
+			"Use LeanForge outputs to produce an executive summary: current maturity, key risks, and next milestones.",
+			"Translate LeanForge quality findings into delivery impact: what might slow cycle time or increase rework.",
+			"Provide a team onboarding checklist from LeanForge quickstart and quality recommendations.",
+			"Show a monthly improvement plan with low, medium, and high effort items based on LeanForge insights.",
+			"Create a communication-ready status update I can share with leadership from LeanForge signals.",
+		},
+	}
+
+	valid := map[string]bool{"all": true, "beginner": true, "tech-lead": true, "devops": true, "em": true}
+	if !valid[*persona] {
+		logError("invalid --persona value; use all|beginner|tech-lead|devops|em")
+		os.Exit(2)
+	}
+	if *copyIndex < 0 {
+		logError("invalid --copy value; must be >= 0")
+		os.Exit(2)
+	}
+
+	if *jsonOut {
+		result := map[string]any{
+			"persona":  *persona,
+			"profiles": map[string][]string{},
+		}
+		profiles := result["profiles"].(map[string][]string)
+		if *persona == "all" {
+			for k, prompts := range pack {
+				profiles[k] = prompts
+			}
+		} else {
+			profiles[*persona] = pack[*persona]
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(result)
+		return
+	}
+
+	personaTitles := map[string]string{
+		"beginner":  "Beginner Developer",
+		"tech-lead": "Tech Lead",
+		"devops":    "DevOps / Platform Engineer",
+		"em":        "Engineering Manager",
+	}
+
+	printPersona := func(name string, prompts []string) {
+		title := personaTitles[name]
+		if title == "" {
+			title = name
+		}
+		fmt.Println(paint(ansiCyan, "LeanForge Prompt Pack"))
+		fmt.Println(paint(ansiBlue, "---------------------"))
+		fmt.Printf("Persona: %s\n\n", paint(ansiGreen, title))
+
+		for i, p := range prompts {
+			wrapped := wrapWords(p, 74)
+			if len(wrapped) == 0 {
+				continue
+			}
+			fmt.Printf("[%02d] %s\n", i+1, wrapped[0])
+			for _, line := range wrapped[1:] {
+				fmt.Printf("     %s\n", line)
+			}
+		}
+
+		fmt.Println()
+		fmt.Println("Actions:")
+		fmt.Printf("  Copy one ready command: leanforge prompt-pack --persona %s --copy 1\n", name)
+		fmt.Printf("  Export JSON:            leanforge prompt-pack --persona %s --json\n", name)
+		fmt.Println()
+	}
+
+	if *copyIndex > 0 {
+		if *persona == "all" {
+			logError("--copy requires a specific --persona (not all)")
+			os.Exit(2)
+		}
+		prompts := pack[*persona]
+		if *copyIndex > len(prompts) {
+			logError(fmt.Sprintf("invalid --copy index; choose 1..%d", len(prompts)))
+			os.Exit(2)
+		}
+		fmt.Printf("leanforge ask %q\n", prompts[*copyIndex-1])
+		return
+	}
+
+	if *persona == "all" {
+		order := []string{"beginner", "tech-lead", "devops", "em"}
+		for _, name := range order {
+			printPersona(name, pack[name])
+		}
+		logInfo("Use --persona to narrow output: beginner|tech-lead|devops|em")
+		logInfo("Use --json for machine-readable output")
+		logInfo("Use --copy N to print one ready command")
+		return
+	}
+
+	printPersona(*persona, pack[*persona])
+}
+
+func wrapWords(text string, width int) []string {
+	if width < 16 {
+		return []string{strings.TrimSpace(text)}
+	}
+	words := strings.Fields(strings.TrimSpace(text))
+	if len(words) == 0 {
+		return []string{}
+	}
+
+	lines := []string{}
+	line := words[0]
+	for _, w := range words[1:] {
+		if len(line)+1+len(w) <= width {
+			line += " " + w
+			continue
+		}
+		lines = append(lines, line)
+		line = w
+	}
+	lines = append(lines, line)
+	return lines
 }
 
 func runUI(args []string) {
@@ -619,6 +1392,26 @@ func runUI(args []string) {
 			"languages":           topLanguages(),
 			"cloud_support":       []string{"aws", "azure", "gcp", "kubernetes", "terraform"},
 		})
+	})
+	mux.HandleFunc("/api/connector", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, connectorGuidePayload())
+	})
+	mux.HandleFunc("/api/catalog", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, catalogPayload())
+	})
+	mux.HandleFunc("/api/renovate", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, collectRenovateScan(repo))
+	})
+	mux.HandleFunc("/api/backstage", func(w http.ResponseWriter, r *http.Request) {
+		owner := strings.TrimSpace(r.URL.Query().Get("owner"))
+		if owner == "" {
+			owner = "group:default/platform"
+		}
+		desc := strings.TrimSpace(r.URL.Query().Get("description"))
+		if desc == "" {
+			desc = "LeanForge component"
+		}
+		writeJSON(w, generateBackstageCatalog(repo, filepath.Base(repo), owner, "developer-tooling", "service", "production", desc))
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(uiHTML()))
@@ -726,23 +1519,23 @@ func collectQuality(repo string, includeRecommendations bool, strictFreeOnly boo
 	stack := computeStackIntelligence(repo, includeRecommendations, strictFreeOnly)
 
 	return map[string]any{
-		"repo_path":      repo,
-		"model_version":  "leanforge-portable-v1",
+		"repo_path":     repo,
+		"model_version": "leanforge-portable-v1",
 		"portable_concepts": map[string]any{
-			"dimensions": []string{"maintainability", "reliability", "security", "operability", "delivery_health", "ai_readiness"},
+			"dimensions":              []string{"maintainability", "reliability", "security", "operability", "delivery_health", "ai_readiness"},
 			"top_languages_supported": 50,
-			"multi_cloud_ready": true,
+			"multi_cloud_ready":       true,
 		},
-		"score":          score,
-		"maturity":       maturity,
-		"checks_passed":  passed,
-		"checks_total":   len(checks),
-		"portable_dimensions": portableDimensions(repo, checks),
-		"detected_languages":  detectLanguages(repo, 50),
-		"cloud_posture":       detectCloudPosture(repo),
+		"score":                          score,
+		"maturity":                       maturity,
+		"checks_passed":                  passed,
+		"checks_total":                   len(checks),
+		"portable_dimensions":            portableDimensions(repo, checks),
+		"detected_languages":             detectLanguages(repo, 50),
+		"cloud_posture":                  detectCloudPosture(repo),
 		"engineering_stack_intelligence": stack,
-		"findings":             findings,
-		"recommendations":      recs,
+		"findings":                       findings,
+		"recommendations":                recs,
 	}
 }
 
@@ -1028,57 +1821,278 @@ func uiHTML() string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LeanForge UI</title>
+	<title>LeanForge Intelligence Hub</title>
   <style>
-    :root { --bg:#0b1220; --panel:#131c2f; --text:#e8eefc; --muted:#9fb0d0; --ok:#2ac47f; --warn:#f3b13f; --bad:#ef5a5a; --accent:#4cc9f0; }
-    body { margin:0; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, sans-serif; color:var(--text); background:radial-gradient(1200px 700px at 10% 10%, #1a2540 0%, var(--bg) 60%); }
-    .wrap { max-width:1100px; margin:24px auto; padding:0 16px; }
-    h1 { margin:0 0 12px; font-size:28px; }
-    .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(280px,1fr)); gap:12px; }
-    .card { background:linear-gradient(180deg, #18253d, var(--panel)); border:1px solid #233455; border-radius:12px; padding:14px; }
-    .kpi { font-size:30px; font-weight:700; }
-    .muted { color:var(--muted); font-size:12px; }
-    pre { white-space:pre-wrap; word-break:break-word; background:#0e1628; border-radius:10px; padding:10px; max-height:300px; overflow:auto; }
-    .row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .badge { padding:3px 8px; border-radius:999px; font-size:12px; }
-    .ok { background:#123826; color:#86f0bd; }
-    .warn { background:#3e2b12; color:#ffd48b; }
-    .bad { background:#40181b; color:#ff9d9d; }
-    button { background:var(--accent); color:#062332; border:0; border-radius:8px; padding:8px 10px; font-weight:700; cursor:pointer; }
+		:root {
+			--bg:#071726;
+			--panel:#0f2436;
+			--panel-2:#15324a;
+			--text:#e4f2ff;
+			--muted:#9ec4e4;
+			--ok:#27c380;
+			--warn:#f4b74a;
+			--bad:#ef6a5b;
+			--accent:#61dafb;
+			--line:#24506f;
+		}
+		* { box-sizing: border-box; }
+		body {
+			margin:0;
+			font-family: "Avenir Next", "Segoe UI", sans-serif;
+			color:var(--text);
+			background:
+				radial-gradient(1400px 700px at 12% 0%, #174567 0%, #0d2740 38%, transparent 60%),
+				radial-gradient(1200px 600px at 95% 10%, #103451 0%, transparent 55%),
+				linear-gradient(180deg, #06111c 0%, #0b1d2e 100%);
+			min-height:100vh;
+		}
+		.wrap { max-width:1220px; margin:26px auto 36px; padding:0 16px; }
+		.hero {
+			background: linear-gradient(135deg, rgba(10,42,67,.95), rgba(13,60,90,.82));
+			border:1px solid var(--line);
+			border-radius:16px;
+			padding:18px;
+			margin-bottom:14px;
+		}
+		h1 { margin:0; font-size:29px; letter-spacing:.2px; }
+		.sub { margin-top:6px; color:var(--muted); font-size:13px; }
+		.toolbar { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+		.grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(260px,1fr)); gap:12px; }
+		.card {
+			background: linear-gradient(180deg, rgba(21,50,74,.95), rgba(12,31,47,.95));
+			border:1px solid var(--line);
+			border-radius:14px;
+			padding:14px;
+			box-shadow: 0 8px 24px rgba(3,12,20,.22);
+		}
+		.kpi { font-size:34px; font-weight:760; margin-top:4px; }
+		.muted { color:var(--muted); font-size:12px; }
+		.panel-title { font-weight:680; margin:0 0 8px; }
+		.badge { padding:4px 10px; border-radius:999px; font-size:12px; display:inline-block; }
+		.ok { background:#13412e; color:#9df3cc; }
+		.warn { background:#463310; color:#ffd995; }
+		.bad { background:#4d1f21; color:#ffb0a8; }
+		.table { width:100%; border-collapse:collapse; font-size:12px; }
+		.table th, .table td { text-align:left; padding:6px 4px; border-bottom:1px solid rgba(158,196,228,.16); }
+		.table th { color:#b7d8f2; font-weight:650; }
+		.list { margin:0; padding-left:18px; font-size:12px; line-height:1.5; }
+		pre {
+			white-space:pre-wrap;
+			word-break:break-word;
+			margin:0;
+			background:#081825;
+			border:1px solid rgba(158,196,228,.2);
+			border-radius:10px;
+			padding:10px;
+			max-height:320px;
+			overflow:auto;
+			font-size:12px;
+			color:#cbe9ff;
+		}
+		details { border:1px solid rgba(158,196,228,.2); border-radius:10px; padding:8px 10px; margin-top:8px; background:rgba(5,16,26,.35); }
+		summary { cursor:pointer; font-size:12px; color:#b9d7ef; }
+		.row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+		.assist-grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+		.assist { border:1px solid rgba(158,196,228,.2); border-radius:10px; padding:10px; background:rgba(9,23,36,.5); }
+		.assist h4 { margin:0 0 4px; font-size:14px; }
+		.pill { display:inline-block; margin-top:6px; padding:3px 8px; border-radius:999px; font-size:11px; background:rgba(97,218,251,.2); color:#bfefff; }
+		button {
+			background: linear-gradient(180deg, #68dcfb, #44c3ee);
+			color:#08324a;
+			border:0;
+			border-radius:9px;
+			padding:8px 11px;
+			font-weight:700;
+			cursor:pointer;
+		}
+		button.alt {
+			background: transparent;
+			color:#c4e8ff;
+			border:1px solid rgba(158,196,228,.35);
+		}
+		@media (max-width: 700px) {
+			h1 { font-size:24px; }
+			.kpi { font-size:28px; }
+		}
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="row">
-      <h1>LeanForge Fast UI</h1>
-      <button onclick="refreshAll()">Refresh</button>
+		<div class="hero">
+			<div class="row">
+				<h1>LeanForge Intelligence Hub</h1>
+				<span id="statusBadge" class="badge warn">loading</span>
+			</div>
+			<div class="sub">Unified view for machine readiness, engineering stack intelligence, assistant connection guidance, Renovate policy checks, and Backstage onboarding metadata.</div>
+			<div class="toolbar">
+				<button onclick="refreshAll()">Refresh All</button>
+				<button class="alt" onclick="toggleRaw()">Toggle Raw JSON</button>
+			</div>
     </div>
+
     <div class="grid">
-      <div class="card"><div class="muted">Repo Quality Score</div><div id="qualityScore" class="kpi">-</div><div id="qualityMaturity" class="muted"></div></div>
-      <div class="card"><div class="muted">Free Stack Score</div><div id="stackScore" class="kpi">-</div><div id="stackMaturity" class="muted"></div></div>
-      <div class="card"><div class="muted">Free-Only Gate</div><div id="gate" class="kpi">-</div><div id="gateInfo" class="muted"></div></div>
+			<div class="card"><div class="muted">Repository Quality</div><div id="qualityScore" class="kpi">-</div><div id="qualityMaturity" class="muted">-</div></div>
+			<div class="card"><div class="muted">Engineering Stack Intelligence</div><div id="stackScore" class="kpi">-</div><div id="stackMaturity" class="muted">-</div></div>
+			<div class="card"><div class="muted">Free-Only Policy Gate</div><div id="gate" class="kpi">-</div><div id="gateInfo" class="muted">-</div></div>
+			<div class="card"><div class="muted">Detected Languages</div><div id="langCount" class="kpi">-</div><div class="muted">Top 50 language model support</div></div>
     </div>
-    <div class="grid" style="margin-top:12px;">
-      <div class="card"><div class="row"><strong>Status</strong><span id="statusBadge" class="badge warn">loading</span></div><pre id="statusJson"></pre></div>
-      <div class="card"><strong>Top Languages</strong><pre id="langJson"></pre></div>
-      <div class="card"><strong>Cloud Posture</strong><pre id="cloudJson"></pre></div>
+
+		<div class="grid" style="margin-top:12px;">
+			<div class="card">
+				<div class="panel-title">Quality Drilldown</div>
+				<table class="table" id="qualityTable"><thead><tr><th>Check</th><th>Pass</th><th>Weight</th><th>Impact</th></tr></thead><tbody></tbody></table>
+				<details><summary>Recommendations</summary><ul id="qualityRecs" class="list"></ul></details>
+			</div>
+			<div class="card">
+				<div class="panel-title">Engineering Stack Drilldown</div>
+				<table class="table" id="stackTable"><thead><tr><th>Tool</th><th>Ready</th><th>Configured</th><th>Installed</th></tr></thead><tbody></tbody></table>
+				<details><summary>Stack Actions</summary><ul id="stackRecs" class="list"></ul></details>
+			</div>
+			<div class="card">
+				<div class="panel-title">Environment Snapshot</div>
+				<pre id="statusJson"></pre>
+				<details><summary>Cloud Posture</summary><pre id="cloudJson"></pre></details>
+			</div>
+		</div>
+
+		<div class="grid" style="margin-top:12px;">
+			<div class="card">
+				<div class="panel-title">Assistant Connection Guide</div>
+				<div id="assistants" class="assist-grid"></div>
+				<details><summary>Starter Sequence</summary><pre id="connectorSequence"></pre></details>
+			</div>
+			<div class="card">
+				<div class="panel-title">Renovate Scanner</div>
+				<pre id="renovateSummary"></pre>
+				<details><summary>Suggested Renovate Config</summary><pre id="renovateTemplate"></pre></details>
+			</div>
+		</div>
+
+		<div class="grid" style="margin-top:12px;">
+			<div class="card">
+				<div class="panel-title">Backstage Catalog Generator</div>
+				<pre id="backstageYaml"></pre>
+			</div>
+			<div class="card">
+				<div class="panel-title">Capability Catalog</div>
+				<pre id="catalogJson"></pre>
+			</div>
+			<div class="card" id="rawPane" style="display:none;">
+				<div class="panel-title">Raw Data Bundle</div>
+				<pre id="rawJson"></pre>
+			</div>
     </div>
   </div>
   <script>
-    async function fetchJson(url){ const r=await fetch(url); return await r.json(); }
-    function badge(el, kind, txt){ el.className='badge '+kind; el.textContent=txt; }
+		async function fetchJson(url){
+			const r = await fetch(url);
+			return await r.json();
+		}
+		function badge(el, kind, txt){ el.className='badge '+kind; el.textContent=txt; }
+		function boolDot(v){ return v ? 'yes' : 'no'; }
+		function gateBadge(v){ return v ? 'ok' : 'bad'; }
+		function toggleRaw(){
+			const pane = document.getElementById('rawPane');
+			pane.style.display = pane.style.display === 'none' ? 'block' : 'none';
+		}
+		function fillQualityRows(items){
+			const body = document.querySelector('#qualityTable tbody');
+			body.innerHTML = '';
+			(items || []).forEach((it) => {
+				const row = document.createElement('tr');
+				row.innerHTML = '<td>' + it.id + '</td><td>' + (it.passed ? 'pass' : 'fail') + '</td><td>' + it.weight + '</td><td>' + it.impact + '</td>';
+				body.appendChild(row);
+			});
+		}
+		function fillStackRows(items){
+			const body = document.querySelector('#stackTable tbody');
+			body.innerHTML = '';
+			(items || []).forEach((it) => {
+				const row = document.createElement('tr');
+				row.innerHTML = '<td>' + it.id + '</td><td>' + boolDot(it.ready) + '</td><td>' + boolDot(it.configured) + '</td><td>' + boolDot(it.installed) + '</td>';
+				body.appendChild(row);
+			});
+		}
+		function fillList(id, items, projector){
+			const el = document.getElementById(id);
+			el.innerHTML = '';
+			(items || []).forEach((it) => {
+				const li = document.createElement('li');
+				li.textContent = projector(it);
+				el.appendChild(li);
+			});
+			if (!items || items.length === 0) {
+				const li = document.createElement('li');
+				li.textContent = 'No actions required';
+				el.appendChild(li);
+			}
+		}
+		function renderAssistants(list){
+			const wrap = document.getElementById('assistants');
+			wrap.innerHTML = '';
+			(list || []).forEach((a) => {
+				const item = document.createElement('div');
+				item.className = 'assist';
+				item.innerHTML = '<h4>' + a.name + '</h4>'
+					+ '<div class="muted">' + a.integration + '</div>'
+					+ '<div class="pill">' + a.recommended_server + '</div>'
+					+ '<div style="margin-top:6px;font-size:12px;line-height:1.4;">' + a.starter_prompt + '</div>';
+				wrap.appendChild(item);
+			});
+		}
+
     async function refreshAll(){
-      const [status, quality, stack] = await Promise.all([fetchJson('/api/status'), fetchJson('/api/quality'), fetchJson('/api/stack')]);
+			const [status, quality, stack, connector, catalog, renovate, backstage] = await Promise.all([
+				fetchJson('/api/status'),
+				fetchJson('/api/quality'),
+				fetchJson('/api/stack'),
+				fetchJson('/api/connector'),
+				fetchJson('/api/catalog'),
+				fetchJson('/api/renovate'),
+				fetchJson('/api/backstage')
+			]);
+
       document.getElementById('qualityScore').textContent = quality.score;
       document.getElementById('qualityMaturity').textContent = quality.maturity;
       document.getElementById('stackScore').textContent = stack.score;
       document.getElementById('stackMaturity').textContent = stack.maturity;
+			document.getElementById('langCount').textContent = (quality.detected_languages || []).length;
       document.getElementById('gate').textContent = stack.gate_passed ? 'PASS' : 'FAIL';
-      document.getElementById('gateInfo').textContent = stack.strict_free_only ? 'strict free-only enabled' : 'strict free-only disabled';
+			document.getElementById('gateInfo').textContent = stack.strict_free_only ? 'strict free-only enabled' : 'strict free-only disabled';
+
       document.getElementById('statusJson').textContent = JSON.stringify(status, null, 2);
-      document.getElementById('langJson').textContent = JSON.stringify(quality.detected_languages || [], null, 2);
       document.getElementById('cloudJson').textContent = JSON.stringify(quality.cloud_posture || {}, null, 2);
-      badge(document.getElementById('statusBadge'), status.script_exists ? 'ok':'warn', status.script_exists ? 'ready':'partial');
+
+			fillQualityRows(quality.findings || []);
+			fillStackRows(stack.findings || []);
+			fillList('qualityRecs', quality.recommendations || [], (x) => x.id + ': ' + x.action);
+			fillList('stackRecs', stack.recommendations || [], (x) => x.id + ': ' + x.action);
+
+			renderAssistants(connector.assistants || []);
+			document.getElementById('connectorSequence').textContent = JSON.stringify(connector.portable_cli_sequence || [], null, 2);
+
+			document.getElementById('renovateSummary').textContent = JSON.stringify({
+				ecosystems: renovate.ecosystems,
+				score: renovate.score,
+				config_present: renovate.config_present,
+				findings: renovate.findings,
+				recommendations: renovate.recommendations
+			}, null, 2);
+			document.getElementById('renovateTemplate').textContent = JSON.stringify(renovate.baseline_config || {}, null, 2);
+
+			document.getElementById('backstageYaml').textContent = backstage.catalog_yaml || JSON.stringify(backstage, null, 2);
+			document.getElementById('catalogJson').textContent = JSON.stringify({
+				mode: catalog.mode,
+				intent: catalog.intent,
+				workflow_contract: catalog.workflow_contract,
+				mcp_tools: (catalog.surfaces || {}).mcp_tools || []
+			}, null, 2);
+
+			document.getElementById('rawJson').textContent = JSON.stringify({status, quality, stack, connector, catalog, renovate, backstage}, null, 2);
+
+			const statusKind = status.script_exists ? 'ok' : 'warn';
+			const gateKind = gateBadge(stack.gate_passed);
+			badge(document.getElementById('statusBadge'), gateKind === 'bad' ? 'bad' : statusKind, stack.gate_passed ? 'operational' : 'action required');
     }
     refreshAll();
   </script>

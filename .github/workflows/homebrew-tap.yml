@@ -1,0 +1,166 @@
+name: Publish Homebrew Tap Formula
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (for example v0.1.0)"
+        required: true
+
+jobs:
+  update-formula:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SOURCE_REPO: gautampachnanda101/leanforge
+      TAP_REPO: gautampachnanda101/homebrew-tap
+    steps:
+      - name: Resolve tag
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          semver_tag_regex='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+          if [[ "${{ github.event_name }}" == "release" ]]; then
+            TAG="${{ github.event.release.tag_name }}"
+          else
+            TAG="${{ inputs.tag }}"
+          fi
+          if [[ -z "$TAG" ]]; then
+            echo "Tag is required" >&2
+            exit 1
+          fi
+          if ! [[ "$TAG" =~ $semver_tag_regex ]]; then
+            echo "Invalid tag '$TAG'. Expected semantic version tag like v1.2.3" >&2
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          BASE_URL="https://github.com/${SOURCE_REPO}/releases/download/${TAG}"
+          CHECKSUMS_URL="${BASE_URL}/checksums.txt"
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "base_url=$BASE_URL" >> "$GITHUB_OUTPUT"
+          echo "checksums_url=$CHECKSUMS_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Download checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL "${{ steps.meta.outputs.checksums_url }}" -o checksums.txt
+
+      - name: Extract artifact hashes
+        id: sums
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ steps.meta.outputs.version }}"
+
+          darwin_amd64="leanforge_${version}_darwin_amd64.tar.gz"
+          darwin_arm64="leanforge_${version}_darwin_arm64.tar.gz"
+          linux_amd64="leanforge_${version}_linux_amd64.tar.gz"
+          linux_arm64="leanforge_${version}_linux_arm64.tar.gz"
+
+          sha_darwin_amd64="$(grep " ${darwin_amd64}$" checksums.txt | awk '{print $1}')"
+          sha_darwin_arm64="$(grep " ${darwin_arm64}$" checksums.txt | awk '{print $1}')"
+          sha_linux_amd64="$(grep " ${linux_amd64}$" checksums.txt | awk '{print $1}')"
+          sha_linux_arm64="$(grep " ${linux_arm64}$" checksums.txt | awk '{print $1}')"
+
+          for pair in \
+            "sha_darwin_amd64:$sha_darwin_amd64" \
+            "sha_darwin_arm64:$sha_darwin_arm64" \
+            "sha_linux_amd64:$sha_linux_amd64" \
+            "sha_linux_arm64:$sha_linux_arm64"; do
+            key="${pair%%:*}"
+            value="${pair#*:}"
+            if [[ -z "$value" ]]; then
+              echo "Missing checksum for $key" >&2
+              exit 1
+            fi
+            echo "$key=$value" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Checkout tap repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.TAP_REPO }}
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Generate formula
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tap/Formula
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source_repo = "gautampachnanda101/leanforge"
+          base_url = "${{ steps.meta.outputs.base_url }}"
+          version = "${{ steps.meta.outputs.version }}"
+          sha_darwin_arm64 = "${{ steps.sums.outputs.sha_darwin_arm64 }}"
+          sha_darwin_amd64 = "${{ steps.sums.outputs.sha_darwin_amd64 }}"
+          sha_linux_arm64 = "${{ steps.sums.outputs.sha_linux_arm64 }}"
+          sha_linux_amd64 = "${{ steps.sums.outputs.sha_linux_amd64 }}"
+
+          formula = f'''class Leanforge < Formula
+            desc "Connector-first local toolkit for machine setup, repo intelligence, and MCP workflows"
+            homepage "https://github.com/{source_repo}"
+            version "{version}"
+            license "MIT"
+
+            on_macos do
+              if Hardware::CPU.arm?
+                url "{base_url}/leanforge_{version}_darwin_arm64.tar.gz"
+                sha256 "{sha_darwin_arm64}"
+              else
+                url "{base_url}/leanforge_{version}_darwin_amd64.tar.gz"
+                sha256 "{sha_darwin_amd64}"
+              end
+            end
+
+            on_linux do
+              if Hardware::CPU.arm?
+                url "{base_url}/leanforge_{version}_linux_arm64.tar.gz"
+                sha256 "{sha_linux_arm64}"
+              else
+                url "{base_url}/leanforge_{version}_linux_amd64.tar.gz"
+                sha256 "{sha_linux_amd64}"
+              end
+            end
+
+            def install
+              bin.install "leanforge"
+              doc.install "README.md"
+              doc.install "machine-setup-guide.md"
+              prefix.install "install.sh"
+            end
+
+            test do
+              assert_match "LeanForge", shell_output("#{{bin}}/leanforge version")
+            end
+          end
+          '''
+
+          Path("tap/Formula/leanforge.rb").write_text(formula, encoding="utf-8")
+          PY
+
+      - name: Commit and push formula
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git diff --quiet -- Formula/leanforge.rb; then
+            echo "Formula is already up to date; nothing to commit."
+            exit 0
+          fi
+
+          git add Formula/leanforge.rb
+          git commit -m "chore: publish leanforge ${{ steps.meta.outputs.tag }}"
+          git push
